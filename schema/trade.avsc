@@ -1,0 +1,15 @@
+{
+  "type": "record",
+  "name": "Trade2",
+  "namespace": "trades_firehose",
+  "fields": [
+    { "name": "EventType", "type": "string" },
+    { "name": "Symbol", "type": "string" },
+    { "name": "Price", "type": "double" },
+    { "name": "Quantity", "type": "string" },
+    { "name": "EventTime", "type": { "type": "long", "logicalType": "timestamp-millis" } },
+    { "name": "TradeId", "type": "long" },
+    { "name": "TradeTime", "type": { "type": "long", "logicalType": "timestamp-millis" } },
+    { "name": "IsBuyerMarketMaker", "type": "boolean" }
+  ]
+}

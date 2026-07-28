@@ -23,3 +23,9 @@ make build
 
 - `cmd/` — entrypoint
 - `internal/` — tipos internos (ex: `Trade`)
+
+## Serviços (docker-compose)
+
+- Conduktor Console: http://localhost:8081
+- Schema Registry: http://localhost:8085
+- Kafka: `localhost:9092` (external), `localhost:29092` (docker), `localhost:9999` (JMX)

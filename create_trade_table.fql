@@ -1,0 +1,41 @@
+CREATE TABLE btcusdt (
+  `EventType` STRING,
+  `Symbol` STRING,
+  `Price` DOUBLE,
+  `Quantity` STRING,
+  `EventTime` TIMESTAMP(3),
+  `TradeId` BIGINT,
+  `TradeTime` TIMESTAMP(3),
+  `IsBuyerMarketMaker` BOOLEAN,
+  WATERMARK FOR TradeTime AS TradeTime - INTERVAL '5' SECONDS
+) WITH (
+  'connector' = 'kafka',
+  'topic' = 'btcusdt',
+  'properties.bootstrap.servers' = 'kafka1:19092',
+  'scan.startup.mode' = 'earliest-offset',
+  'format' = 'avro-confluent',
+  'avro-confluent.url' = 'http://schema-registry:8085'
+);
+
+select last_value(price) from btcusdt;
+
+SELECT
+    window_start,
+    AVG(Price)
+FROM TABLE(
+    HOP(table btcusdt, DESCRIPTOR(TradeTime),
+    INTERVAL '30' SECONDS, INTERVAL '60' SECONDS)
+)
+GROUP BY window_start;
+
+
+  SELECT
+    window_start,
+    window_end,
+    Symbol,
+    COUNT(*) AS trade_count,
+    SUM(CAST(Quantity AS DOUBLE)) AS volume
+  FROM TABLE(
+    TUMBLE(TABLE btcusdt, DESCRIPTOR(EventTime), INTERVAL '10' SECONDS)
+  )
+  GROUP BY window_start, window_end, Symbol;

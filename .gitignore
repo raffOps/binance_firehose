@@ -30,3 +30,12 @@ go.work.sum
 # Editor/IDE
 .idea/
 # .vscode/
+
+# Local MCP config
+.codex/
+
+# Runtime checkpoint state
+checkpoints/
+
+# Flink connector jars (fetch separately, don't commit binaries)
+flink-lib/

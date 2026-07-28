@@ -2,12 +2,15 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"fmt"
 	"log"
+	"net/http"
+	_ "net/http/pprof"
 	"os"
 	"os/signal"
 	"syscall"
+	"trades_firehose/internal"
+	"trades_firehose/internal/publisher/kafka"
 
 	client "github.com/binance/binance-connector-go/clients/spot"
 	"github.com/binance/binance-connector-go/clients/spot/src/websocketstreams/models"
@@ -22,33 +25,57 @@ func main() {
 		log.Fatal(errEnv)
 	}
 
-	ctx := context.Background()
-	symbol := "usdcbrl"
+	go func() {
+		log.Println(http.ListenAndServe("localhost:6060", nil))
+	}()
 
-	errRun := run(ctx, symbol)
+	if len(os.Args) < 2 {
+		log.Fatalf("usage: %s <symbol>", os.Args[0])
+	}
+
+	ctx := context.Background()
+	symbol := os.Args[1]
+
+	kafkaConfig := []string{"localhost:9092"}
+
+	errRun := run(ctx, symbol, kafkaConfig)
 	if errRun != nil {
 		log.Fatal(errRun)
 	}
 }
 
-func run(ctx context.Context, symbol string) error {
+func run(ctx context.Context, symbol string, kafkaConfig []string) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
 	eg, ctx := errgroup.WithContext(ctx)
 
+	tradeChan := make(chan models.TradeResponse, 2000)
+
+	publisher, err := kafka.InitKafkaPublisher(
+		ctx,
+		symbol,
+		kafkaConfig,
+		"http://localhost:8085",
+	)
+	if err != nil {
+		return err
+	}
+	defer publisher.Close()
+
 	eg.Go(func() error {
-		return Trade(ctx, symbol)
+		return StartTradeStreamListener(ctx, symbol, tradeChan)
 	})
 
-	//eg.Go(func() error {
-	//	return ig.publisher(ctx)
-	//})
+	eg.Go(func() error {
+		return startTradeStreamPublisher(ctx, publisher, tradeChan)
+	})
 
 	return eg.Wait()
 }
 
-func Trade(ctx context.Context, symbol string) error {
+func StartTradeStreamListener(ctx context.Context, symbol string,
+	tradeChan chan<- models.TradeResponse) error {
 	configuration := common.NewConfigurationWebsocketStreams(
 		common.WithWsStreamsBasePath(common.SpotWebsocketStreamsProdUrl),
 	)
@@ -69,8 +96,7 @@ func Trade(ctx context.Context, symbol string) error {
 	}
 
 	handler.On("message", func(message models.TradeResponse) {
-		b, _ := json.MarshalIndent(message, "", "  ")
-		log.Printf("Received message: %s\n", string(b))
+		tradeChan <- message
 	})
 
 	<-ctx.Done()
@@ -81,7 +107,18 @@ func Trade(ctx context.Context, symbol string) error {
 	log.Println("Closing WebSocket connection...")
 	err = wsClient.WebsocketStreams.CloseWebSocketStreamConnection()
 	if err != nil {
-		fmt.Println("Error closing WebSocket connection:", err)
+		return fmt.Errorf("closing WebSocket connection: %w", err)
 	}
 	return nil
+}
+
+func startTradeStreamPublisher(ctx context.Context, publisher internal.Publishers, tradeChan <-chan models.TradeResponse) error {
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case trade := <-tradeChan:
+			publisher.Publish(ctx, trade)
+		}
+	}
 }
