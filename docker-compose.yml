@@ -7,7 +7,7 @@ services:
     environment:
       POSTGRES_DB: "conduktor-console"
       POSTGRES_USER: "conduktor"
-      POSTGRES_PASSWORD: "some_password"
+      POSTGRES_PASSWORD: "${POSTGRES_PASSWORD}"
       POSTGRES_HOST_AUTH_METHOD: "scram-sha-256"
   conduktor-console:
     image: conduktor/conduktor-console:1.36.2
@@ -16,7 +16,7 @@ services:
     volumes:
       - conduktor_data:/var/conduktor
     environment:
-      CDK_DATABASE_URL: "postgresql://conduktor:some_password@postgresql:5432/conduktor-console"
+      CDK_DATABASE_URL: "postgresql://conduktor:${POSTGRES_PASSWORD}@postgresql:5432/conduktor-console"
       CDK_CLUSTERS_0_ID: "default"
       CDK_CLUSTERS_0_NAME: "My Local Kafka Cluster"
       CDK_CLUSTERS_0_COLOR: "#0013E7"
